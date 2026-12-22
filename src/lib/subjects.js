@@ -17,10 +17,21 @@ export const DEFAULT_SUBJECTS = [
   { name: 'Indian Knowledge System (IKS)', code: 'IKS', room: 'LH-11', isLab: false },
 ];
 
-// Slot index 0-9 maps to the printed time columns:
-// 0: 8:30-9:20   1: 9:30-10:20   2: 10:30-11:20   3: 11:30-12:20
-// 4: 12:30-1:20  5: 1:30-2:20    6: 2:30-3:20     7: 3:30-4:20
-// 8: 4:30-5:30   9: 5:30-6:30 (IKS runs both, tracked as two sessions)
+// The printed time columns, by slot index (IKS runs both 8 and 9, tracked as two
+// sessions).
+export const TIME_SLOTS = [
+  '8:30 - 9:20',
+  '9:30 - 10:20',
+  '10:30 - 11:20',
+  '11:30 - 12:20',
+  '12:30 - 1:20',
+  '1:30 - 2:20',
+  '2:30 - 3:20',
+  '3:30 - 4:20',
+  '4:30 - 5:30',
+  '5:30 - 6:30',
+];
+
 export const DEFAULT_TIMETABLE = {
   Monday: [{ code: 'PD' }, { code: 'PD' }, { code: 'RM' }, { code: 'CA' }, { code: 'ES', room: 'LH-32' }, null, null, null, { code: 'IKS' }, { code: 'IKS' }],
   Tuesday: [{ code: 'RM' }, { code: 'IFS' }, { code: 'QTM' }, { code: 'CA' }, null, null, null, null, null, null],

@@ -1,24 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAcademicSnapshot, useCurrentProfile, useSetDailyAttendanceStatus } from '../lib/academic-data';
-import { DEFAULT_TIMETABLE, getSubjectColor } from '../lib/subjects';
+import { DEFAULT_TIMETABLE, TIME_SLOTS, getSubjectColor } from '../lib/subjects';
 import { buildDayClasses } from '../lib/attendance-codes';
 import { noClassesReason } from '../lib/semester-dates';
 import { logActivity } from '../lib/activity-log';
 import { isViewOnlyMode } from '../lib/view-only';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const TIME_SLOTS = [
-  '8:30 - 9:20',
-  '9:30 - 10:20',
-  '10:30 - 11:20',
-  '11:30 - 12:20',
-  '12:30 - 1:20',
-  '1:30 - 2:20',
-  '2:30 - 3:20',
-  '3:30 - 4:20',
-  '4:30 - 5:30',
-  '5:30 - 6:30',
-];
 
 function formatDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
