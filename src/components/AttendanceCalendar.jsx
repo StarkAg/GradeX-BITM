@@ -5,6 +5,8 @@ import { buildDayClasses } from '../lib/attendance-codes';
 import { logActivity } from '../lib/activity-log';
 import { isViewOnlyMode } from '../lib/view-only';
 import { OFFICIAL_HOLIDAYS } from '../lib/official-holidays';
+import { eventsOn, noClassesReason } from '../lib/semester-dates';
+import SemesterDates, { EVENT_COLOR } from './SemesterDates';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -84,7 +86,8 @@ export default function AttendanceCalendar() {
   // Toggle attendance for a class on a specific date
   const toggleAttendance = async (date, subjectCode, newStatus) => {
     if (viewOnly) return; // Prevent edits in view-only mode
-    if (cannotMarkAttendance(date)) return; // No classes happened before session start or in the future
+    // No classes outside the semester or in the future, but an old mark can be cleared
+    if (cannotMarkAttendance(date) && newStatus !== null) return;
     const dateStr = formatDateKey(date);
     
     // Update local state immediately for instant UI feedback
@@ -247,10 +250,9 @@ export default function AttendanceCalendar() {
            date.getFullYear() === today.getFullYear();
   };
 
-  // Session starts Monday 27/07/26 - dates before this have no real
-  // timetable/attendance data, so mark them red the same way weekends are.
-  const SESSION_START_DATE = new Date(2026, 6, 27);
-  const isBeforeSessionStart = (date) => date < SESSION_START_DATE;
+  // Dates outside the semester's classes have no real timetable/attendance
+  // data, so mark them red the same way weekends are.
+  const isOutsideClasses = (date) => noClassesReason(formatDateKey(date)) !== null;
 
   // A class in the future hasn't happened yet, so it can't be marked present
   // or absent. Compared at midnight so "today" itself is always markable.
@@ -263,9 +265,9 @@ export default function AttendanceCalendar() {
   };
 
   // Single source of truth for "can this date have attendance marked" -
-  // covers both the pre-session guard and the future-date guard everywhere
+  // covers both the no-classes guard and the future-date guard everywhere
   // (the write itself, the dots, and every mark-attendance control).
-  const cannotMarkAttendance = (date) => isBeforeSessionStart(date) || isFutureDate(date);
+  const cannotMarkAttendance = (date) => isOutsideClasses(date) || isFutureDate(date);
 
   const isWeekend = (date) => {
     const day = date.getDay();
@@ -319,10 +321,7 @@ export default function AttendanceCalendar() {
           </button>
         </div>
 
-        {/* Note */}
-        <div style={{ padding: isMobile ? '6px 10px' : '8px 12px', background: 'var(--hover-bg)', border: '1px solid var(--border-color)', borderRadius: '6px', marginBottom: isMobile ? '4px' : '6px', fontSize: isMobile ? '9px' : '10px', color: 'var(--text-secondary)', textAlign: 'center', flexShrink: 0 }}>
-          Mark your attendance in this calendar by day
-        </div>
+        <SemesterDates todayKey={formatDateKey(new Date())} isMobile={isMobile} />
 
       {/* Calendar Grid */}
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, padding: isMobile ? '0' : '0 12px 16px 12px' }}>
@@ -341,16 +340,17 @@ export default function AttendanceCalendar() {
             const dayStatus = getDayStatus(date);
             const today = isToday(date);
             const weekend = isWeekend(date);
-            const beforeSession = isBeforeSessionStart(date); // red styling only - future dates aren't red, just unmarkable
+            const outsideClasses = isOutsideClasses(date); // red styling only - future dates aren't red, just unmarkable
             const cannotMark = cannotMarkAttendance(date);
             const dayClasses = getClassesForDay(date.getDay());
             const hasClasses = dayClasses.length > 0;
             const holiday = isHoliday(date);
+            const events = eventsOn(formatDateKey(date));
             const cellBackground = today
               ? (weekend ? 'rgba(74, 222, 128, 0.2)' : 'rgba(74, 222, 128, 0.15)')
               : holiday
                 ? 'rgba(245, 158, 11, 0.12)'
-                : ((weekend || beforeSession) ? 'rgba(248, 113, 113, 0.08)' : 'transparent');
+                : ((weekend || outsideClasses) ? 'rgba(248, 113, 113, 0.08)' : 'transparent');
 
             return (
               <div
@@ -375,11 +375,11 @@ export default function AttendanceCalendar() {
                   overflow: 'hidden'
                 }}
               >
-                <div style={{ fontSize: isMobile ? '10px' : '20px', fontWeight: today ? 700 : 500, color: (weekend || beforeSession) ? '#f87171' : 'var(--text-primary)', marginBottom: isMobile ? '1px' : '2px' }}>
+                <div style={{ fontSize: isMobile ? '10px' : '20px', fontWeight: today ? 700 : 500, color: (weekend || outsideClasses) ? '#f87171' : 'var(--text-primary)', marginBottom: isMobile ? '1px' : '2px' }}>
                   {date.getDate()}
                 </div>
                 
-                {dayStatus && dayStatus.total > 0 && !beforeSession && (
+                {dayStatus && dayStatus.total > 0 && (!outsideClasses || dayStatus.present + dayStatus.absent > 0) && (
                   <div style={{ display: 'flex', gap: isMobile ? '2px' : '3px', flexWrap: 'wrap', justifyContent: 'center', maxWidth: '100%' }}>
                     {/* Show green dots for present hours */}
                     {Array.from({ length: dayStatus.present }).map((_, idx) => (
@@ -424,6 +424,14 @@ export default function AttendanceCalendar() {
                       />
                     ))}
                   </div>
+                )}
+
+                {/* Academic calendar date - blue bar along the bottom */}
+                {events.length > 0 && (
+                  <div
+                    title={events.map((event) => event.name).join(', ')}
+                    style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: isMobile ? '3px' : '4px', background: EVENT_COLOR }}
+                  />
                 )}
 
                 {/* Holiday - diagonal strike across the whole card */}
@@ -664,18 +672,23 @@ export default function AttendanceCalendar() {
                       {officialHoliday(selectedDate) || 'Holiday'}
                     </span>
                   )}
+                  {eventsOn(formatDateKey(selectedDate)).map((event) => (
+                    <p key={event.name} style={{ margin: '6px 0 0 0', paddingLeft: '8px', borderLeft: `3px solid ${EVENT_COLOR}`, fontSize: '13px', color: 'var(--text-primary)' }}>
+                      {event.name}
+                    </p>
+                  ))}
                 </div>
                 <button onClick={() => setSelectedDate(null)} style={{ padding: '8px', border: '1px solid var(--border-color)', background: 'transparent', borderRadius: '8px', cursor: 'pointer', color: 'var(--text-secondary)', display: 'flex' }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
               </div>
               {/* Full Day Buttons */}
-              {!viewOnly && isBeforeSessionStart(selectedDate) && (
+              {!viewOnly && isOutsideClasses(selectedDate) && (
                 <div style={{ padding: '8px 12px', background: 'rgba(248, 113, 113, 0.1)', borderRadius: '8px', fontSize: '12px', color: '#f87171' }}>
-                  Session hadn't started on this date - attendance can't be added here.
+                  {noClassesReason(formatDateKey(selectedDate))} Attendance can't be added here.
                 </div>
               )}
-              {!viewOnly && !isBeforeSessionStart(selectedDate) && isFutureDate(selectedDate) && (
+              {!viewOnly && !isOutsideClasses(selectedDate) && isFutureDate(selectedDate) && (
                 <div style={{ padding: '8px 12px', background: 'var(--hover-bg)', borderRadius: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
                   This class hasn't happened yet - attendance can be marked once it's over.
                 </div>
@@ -700,7 +713,7 @@ export default function AttendanceCalendar() {
                   </button>
                 </div>
               )}
-              {!viewOnly && !officialHoliday(selectedDate) && (
+              {!viewOnly && !officialHoliday(selectedDate) && (!isOutsideClasses(selectedDate) || isHoliday(selectedDate)) && (
                 <button
                   onClick={() => toggleHoliday(selectedDate)}
                   style={{
@@ -740,8 +753,12 @@ export default function AttendanceCalendar() {
                 const isWeekendDay = selectedDate.getDay() === 0 || selectedDate.getDay() === 6;
                 
                 // On weekends with no scheduled classes, show all subjects for extra class marking
-                const classes = scheduledClasses.length > 0 ? scheduledClasses : 
+                const dayClasses = scheduledClasses.length > 0 ? scheduledClasses : 
                   (isWeekendDay ? subjects.map(s => ({ ...s, room: s.room || 'LH-11' })) : []);
+                // With no classes on, only list marks made earlier, so they can be removed
+                const classes = isOutsideClasses(selectedDate)
+                  ? dayClasses.filter((cls) => dayData[cls.attendanceCode || cls.code])
+                  : dayClasses;
 
                 if (classes.length === 0) {
                   return (
@@ -751,7 +768,7 @@ export default function AttendanceCalendar() {
                   );
                 }
                 
-                const showExtraClassNote = isWeekendDay && scheduledClasses.length === 0;
+                const showExtraClassNote = isWeekendDay && !isOutsideClasses(selectedDate) && scheduledClasses.length === 0;
 
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -774,7 +791,7 @@ export default function AttendanceCalendar() {
                             </h4>
                             <p style={{ fontSize: '11px', color: 'var(--text-secondary)', margin: 0 }}>{cls.code} • {cls.room}</p>
                           </div>
-                          {!viewOnly && !cannotMarkAttendance(selectedDate) && (
+                          {!viewOnly && (!cannotMarkAttendance(selectedDate) || status) && (
                             <div style={{ display: 'flex', gap: '8px' }}>
                               <button
                                 onClick={() => {

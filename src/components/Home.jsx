@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useAcademicSnapshot, useCurrentProfile, useSetDailyAttendanceStatus } from '../lib/academic-data';
 import { DEFAULT_TIMETABLE, getSubjectColor } from '../lib/subjects';
 import { buildDayClasses } from '../lib/attendance-codes';
+import { noClassesReason } from '../lib/semester-dates';
 import { logActivity } from '../lib/activity-log';
 import { isViewOnlyMode } from '../lib/view-only';
 
@@ -112,9 +113,10 @@ export default function Home() {
     ...DEFAULT_TIMETABLE,
     ...(snapshot?.timetable || {}),
   }), [snapshot?.timetable]);
+  const noClasses = noClassesReason(todayKey);
   const todayClasses = useMemo(
-    () => buildTodayClasses(subjects, timetable, todayName),
-    [subjects, timetable, todayName]
+    () => (noClasses ? [] : buildTodayClasses(subjects, timetable, todayName)),
+    [noClasses, subjects, timetable, todayName]
   );
   const todayAttendance = dailyAttendance[todayKey] || {};
   const markedCount = todayClasses.filter((cls) => todayAttendance[cls.attendanceCode]).length;
@@ -285,7 +287,7 @@ export default function Home() {
               </svg>
             </div>
             <h3 style={{ fontSize: '16px', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>No subjects today</h3>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>Your timetable has no classes scheduled for {todayName}.</p>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>{noClasses || `Your timetable has no classes scheduled for ${todayName}.`}</p>
           </div>
         ) : (
           todayClasses.map((cls) => {
